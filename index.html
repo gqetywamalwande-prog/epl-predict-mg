@@ -62,13 +62,14 @@ h2{font-size:1rem;font-weight:600;color:var(--ink);margin:28px 0 10px}
 .pcts .mid{text-align:center}
 .pcts span:last-child{text-align:right}
 
-.tablewrap{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.tablewrap{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 th,td{padding:10px 14px;border-top:1px solid var(--line);text-align:right}
 thead th{background:var(--purple);color:#fff;font-weight:600;font-size:.9rem;border-top:0}
 th:nth-child(2),td:nth-child(2){text-align:left;width:100%}
 th:first-child,td:first-child{text-align:left}
-td:last-child{font-weight:800}
+td:nth-child(3){font-weight:800}
+td.rel{color:var(--magenta)}
 tbody tr:nth-child(even){background:#faf8fb}
 
 .how{margin-top:36px;font-size:.95rem;max-width:62ch}
@@ -80,6 +81,9 @@ tbody tr:nth-child(even){background:#faf8fb}
 @media (max-width:480px){
   .controls > div{flex:1 1 140px}
   select{width:100%}
+  th,td{padding:9px 7px}
+  thead th{font-size:.8rem}
+  td{font-size:.92rem}
 }
 </style>
 </head>
@@ -109,8 +113,8 @@ tbody tr:nth-child(even){background:#faf8fb}
     <div id="list"></div>
   </div>
   <div id="view-table" hidden>
-    <p class="sub">Final league position if every remaining match earns its expected points. Points are rounded.</p>
-    <div class="tablewrap"><table><thead><tr><th>Pos</th><th>Team</th><th>Pts</th></tr></thead><tbody id="table-body"></tbody></table></div>
+    <p class="sub">Final league position if every remaining match earns its expected points. Points and goal difference are rounded. Top 5 and Relegation are the share of 10,000 simulated seasons in which the club finishes 1st to 5th or 18th to 20th.</p>
+    <div class="tablewrap"><table><thead><tr><th>Pos</th><th>Team</th><th>Pts</th><th>GD</th><th>Top 5</th><th>Relegation</th></tr></thead><tbody id="table-body"></tbody></table></div>
   </div>
   <section class="how">
     <h2>How this works</h2>
@@ -118,7 +122,8 @@ tbody tr:nth-child(even){background:#faf8fb}
     <p>Newly promoted teams have no recent top-flight record of their own, so their strength blends three things: their results this season, how the teams promoted last season performed, and how the teams promoted the season before performed. The same season weights apply.</p>
     <p>Each club can also carry a small manual adjustment, for example after an injury to a key player. It lowers the team's expected goals and raises its opponents', or the reverse when the adjustment is positive. Most clubs have no adjustment.</p>
     <p>For each fixture the model turns those strengths into expected goals, then adds up the chance of every possible scoreline to get the win, draw and loss probabilities.</p>
-    <p>The projected table adds the points teams have already won to the expected points (3 × chance of a win + 1 × chance of a draw) from the matches still to play.</p>
+    <p>The projected table adds the points teams have already won to the expected points (3 × chance of a win + 1 × chance of a draw) from the matches still to play. Goal difference works the same way: the goal difference so far plus the expected goals scored minus conceded in the remaining matches.</p>
+    <p>The Top 5 and Relegation columns come from simulating the rest of the season 10,000 times. In each simulation every remaining match gets a scoreline drawn from the model's expected goals, and the table is ranked on points, then goal difference, then goals scored. The columns show how often each club ends up in the top five or the bottom three. Because these are simulated outcomes, they can differ from the projected position: a club projected 6th can still have a real chance of finishing top 5.</p>
   </section>
   <p class="note" id="note"></p>
 </main>
@@ -133,6 +138,16 @@ const SAMPLE = [
 ];
 
 const pct = x => Math.round(x * 100);
+// Probability shown as a percentage; never rounds a possible outcome to 0% or an almost-certain one to 100%
+const fmtProb = p => {
+  if (p == null) return "–";
+  if (p <= 0) return "0%";
+  if (p >= 1) return "100%";
+  if (p < 0.005) return "&lt;1%";
+  if (p > 0.995) return "&gt;99%";
+  return Math.round(p * 100) + "%";
+};
+const fmtGD = g => g == null ? "–" : (g > 0 ? "+" + g : String(g));
 const fmtDate = d => new Date(d + "T12:00:00").toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"});
 
 function verdict(m){
@@ -180,7 +195,7 @@ function init(data, isSample, updated, table){
   if (table && table.length) {
     document.getElementById("tabs").hidden = false;
     document.getElementById("table-body").innerHTML = table.map(r =>
-      `<tr><td>${r.Pos}</td><td>${r.Team}</td><td>${r.Pts}</td></tr>`).join("");
+      `<tr><td>${r.Pos}</td><td>${r.Team}</td><td>${r.Pts}</td><td>${fmtGD(r.GD)}</td><td>${fmtProb(r.Top5)}</td><td class="rel">${fmtProb(r.Rel)}</td></tr>`).join("");
     const show = which => {
       ["fixtures", "table"].forEach(k => {
         document.getElementById("view-" + k).hidden = k !== which;
